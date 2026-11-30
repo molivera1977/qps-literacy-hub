@@ -584,6 +584,48 @@
     } catch (e) { /* offline: the work still shows on this device */ }
   }
 
+  /* ---------- 📍 Right Now (Marcos 11/30: "yes add right now to qps") ----------
+     ONE row per student on 'qps-live', written over as they work, so Mr. O's dashboard shows where each one is:
+     the stop or reading course and its step, the question they are on, a ✓/✗ box per answer so far in this Check or
+     round, and what they missed. The log ends with ONE { e:'on' }: { q, of } (a question), { say } (a practice step,
+     "Build · 3 of 5"), or { end } (the round is over). Always done:false: the sheet never writes over a finished row
+     (it adds a new one), so this tab keeps one row per student for good. Students on the roster only (no guest,
+     no Mr. O, no share view). One row at a time, in order (like vocab practice's sendRow, 11/13): a row still
+     waiting to leave is replaced by the newer one, so a slow sheet never builds a pile or lands an old row last. */
+  const LIVE_TAB = 'qps-live', LIVE_WAIT_MS = 20000;
+  let liveLine = Promise.resolve(), liveWaiting = null;
+  // A miss the dashboard reads ("[id] words (picked: x) (right: y)"): no " | " (it splits misses), no [ ] or ( ) inside
+  // (they mark the parts), and the id the same as the answer's, so the miss lands in that answer's box.
+  const liveClean = v => String(v == null ? '' : v).replace(/\s*\|\s*/g, ' / ').replace(/[[\]()]/g, '').replace(/\s+/g, ' ').trim();
+  const liveMiss = (id, text, pick, right) => `[${liveClean(id)}] ${liveClean(text)}` +
+    (pick ? ` (picked: ${liveClean(pick)})` : '') + (right ? ` (right: ${liveClean(right)})` : '');
+  function live(s) {
+    if (SHARE || !s || !student || student === TEACHER || !ROSTER.some(x => x.name === student)) return;
+    const answers = (s.answers || []).map(a => ({ e: 'answer', id: liveClean(a.id), ok: !!a.ok,
+      ...(a.say ? { say: String(a.say) } : {}), ...(a.a ? { a: String(a.a) } : {}) }));
+    const on = s.end ? { e: 'on', end: true } : s.q ? { e: 'on', q: s.q, of: s.of } : { e: 'on', say: String(s.say || '') };
+    const right = answers.filter(a => a.ok).length;
+    const body = {
+      action: 'submit', name: student, game: LIVE_TAB, sessionId: 'live-' + student.replace(/[^A-Za-z0-9]+/g, '-'),
+      form: String(s.what || ''), score: right, correct: right, total: s.total || answers.length, maxScore: s.total || answers.length,
+      percent: answers.length ? Math.round((right / answers.length) * 100) : 0, done: false, elapsed: 0, tabSwitches: 0,
+      wrongQuestions: (s.missed || []).join(' | '), events: JSON.stringify([...answers, on])
+    };
+    window.QPS_LAST_LIVE = body;                             // for testing
+    const text = JSON.stringify(body);
+    if (liveWaiting) { liveWaiting.text = text; return; }
+    const row = { text };
+    liveWaiting = row;
+    const go = () => {
+      if (liveWaiting === row) liveWaiting = null;
+      try {
+        return fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: row.text }).catch(() => {});
+      } catch (e) { return null; }                           // offline: the work still shows on this device
+    };
+    const sent = liveLine.then(go);
+    liveLine = Promise.race([sent, new Promise(r => setTimeout(r, LIVE_WAIT_MS))]);
+  }
+
   // Read one tab back (one entry per student) — used for the level backup.
   async function readTab(game) {
     if (SHARE) return [];
@@ -672,7 +714,7 @@
     return { tookOff };
   }
 
-  window.QPSLogin = { renderPlan, signOut, trackFor, saveCheck, send, readTab, movesOn, rosterNames, testsDue, recordTest, _tracks: TRACKS,
+  window.QPSLogin = { renderPlan, signOut, trackFor, saveCheck, send, live, liveMiss, readTab, movesOn, rosterNames, testsDue, recordTest, _tracks: TRACKS,
     redo: currentRedo, partCheck, partDone, PART_WHAT,
     who: () => student, TEACHER, onComp: (name) => onComp(name || student), finishedEveryStop: () => justFinished, saveSteps,
     _rules: { parseProgress, formOf, effectiveStop, afterPass, graduated, parseSteps, mergeSteps, redoOf } };

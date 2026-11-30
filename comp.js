@@ -338,12 +338,24 @@
     const missed = [];
     const started = new Date();
     let i = 0, points = 0, firstTryRight = 0;
+    // 📍 Right Now (Marcos 11/30): a row for Mr. O's dashboard at every passage and every answer — the Check's two
+    // questions a passage (what the word means, the clue words), Practice's first try at what the word means
+    const answers = [], missedLive = [];
+    const liveWhat = `${skill.name} · Level ${startLv} · ${graded ? 'Check' : 'Practice'}`;
+    const toLive = (end, what) => { if (window.QPSLogin && QPSLogin.live) QPSLogin.live({ what: what || liveWhat, total: graded ? n * 2 : n,
+      answers, missed: missedLive, ...(end ? { end: true } : { say: `Passage ${Math.min(i + 1, n)} of ${n}` }) }); };
+    const liveAnswer = (id, ok, say, pick, right) => {
+      answers.push({ id, ok, say, a: plain(String(right)) });
+      if (!ok && window.QPSLogin && QPSLogin.liveMiss) missedLive.push(QPSLogin.liveMiss(id, say, plain(String(pick)), plain(String(right))));
+      toLive();
+    };
 
     const area = $('compView');
     const step = () => {
       area.innerHTML = '';
       header(area, `${skill.icon} ${graded ? 'Check' : 'Practice'}: ${skill.name}`);
       if (i >= n) return finish();
+      toLive();
       const top = el('div', 'c-row');
       const dots = el('div', 'p-dots');
       dots.setAttribute('aria-hidden', 'true');
@@ -406,7 +418,10 @@
           if (b.disabled) return;
           const right = text === item.choices[0];
           tries++;
-          if (firstRight === null) firstRight = right;
+          if (firstRight === null) {
+            firstRight = right;
+            liveAnswer(`${i + 1}. ${plain(word)}`, right, `What does ${plain(word)} mean?`, text, item.choices[0]);
+          }
           if (graded) {
             b.classList.add('picked');
             lock(opts);
@@ -451,6 +466,7 @@
             if (b.disabled) return;
             const right = text === item.clues[0];
             lock(opts2);
+            if (graded) liveAnswer(`${i + 1}. clue`, right, `Which words helped you know what ${plain(word)} means?`, text, item.clues[0]);
             if (graded) {
               b.classList.add('picked');
               if (right) points++; else missed.push(`[${item.id}] clue for ${word} (picked: ${text})`);
@@ -483,6 +499,7 @@
       putSkill(name, skill.id, sk);
       backupLevels(name);
       const pct = Math.round((score / total) * 100);
+      toLive(true, graded ? `${liveWhat} · ${score} of ${total} points` : '');
       if (window.QPSLogin) QPSLogin.send({
         game: 'qps-c-' + skill.id,
         sessionId: `qps-c-${skill.id}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,

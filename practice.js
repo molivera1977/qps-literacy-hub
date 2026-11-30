@@ -36,6 +36,11 @@
   const QA = /[?&]qa\b/.test(location.search);        // test runs only: each round names its answer
   const mark = (box, answer) => { if (QA) box.dataset.answer = answer; };
   const $ = (id) => document.getElementById(id);
+  // 📍 Right Now (Marcos 11/30: "yes add right now to qps"): where this student is, for Mr. O's dashboard — the step and
+  // how far into it, and in the Check a box per answer. login.js sends it (a student on the roster only, never a guest).
+  const toLive = (s) => { if (window.QPSLogin && QPSLogin.live) QPSLogin.live(s); };
+  const liveWhat = (type) => `Stop ${stop.num}${part ? `(${part})` : ''} ${stop.name} · ${STEP_NAMES[type] || type}`;
+  const liveStep = (extra) => toLive({ what: liveWhat(steps[stepIndex]), say: `Step ${stepIndex + 1} of ${steps.length}${extra ? ` · ${extra}` : ''}` });
 
   /* ---------- small helpers ---------- */
   const split = (w) => w.split('|');
@@ -380,6 +385,7 @@
     area.innerHTML = '';
     $('practiceNext').style.display = 'none';
     const type = steps[stepIndex];
+    if (type !== 'check') liveStep();                    // the Check sends its own rows, one per question
     const done = () => {
       if (part) partReached = Math.max(partReached, stepIndex + 1);
       else { const rec = stopRecord(stop.id); saveStopRecord(stop.id, { reached: Math.max(rec.reached || 0, stepIndex + 1) }); }
@@ -562,6 +568,7 @@
     const step = () => {
       box.innerHTML = '';
       progress(box, i, items.length);
+      liveStep(`${i + 1} of ${items.length}`);
       round(box, items[i], () => {
         i++;
         if (i >= items.length) { box.innerHTML = ''; progress(box, i, items.length); box.append(el('p', 'p-well', `⭐ Nice work! You finished the ${STEP_NAMES[steps[stepIndex]]} step.`)); done(); }
@@ -970,6 +977,10 @@
       else if (stop.big) items = shuffle(words.map((w, i) => ({ kind: i < 5 ? 'chop' : 'build', chunks: split(w) })));
       else items = shuffle(words.map((w, i) => ({ kind: i < 6 ? 'decode' : 'spell', chunks: split(w) })));
       const results = [];
+      // 📍 a box per answer, named by its word; a miss says what they picked (11/30)
+      const answers = [], missedLive = [];
+      const liveCheck = (end) => toLive({ what: liveWhat('check'), total: items.length, answers, missed: missedLive,
+        ...(end ? { end: true } : { q: answers.length + 1, of: items.length }) });
       checkStarted = new Date();
       // a Check with 🔊 choices says to hear them all (Marcos 10/30); a big-word Check (chop, build) has none
       const dir = direction(area, `Practice Check. Do your best.${stop.big ? '' : ' Listen to every choice before you pick.'} This time the site does not tell you the answer until the end.`);
@@ -983,7 +994,13 @@
         if (i >= items.length) return finishCheck(area, box, items, results, done);
         progress(box, i, items.length);
         const it = items[i];
-        const record = (ok) => { results.push(ok); i++; next(); };
+        const record = (ok, picked) => {
+          const word = join(it.chunks), say = STEP_NAMES[it.kind] || it.kind;
+          answers.push({ id: word, ok, say });
+          if (!ok && window.QPSLogin && QPSLogin.liveMiss) missedLive.push(QPSLogin.liveMiss(word, say, picked));
+          liveCheck(answers.length >= items.length);
+          results.push(ok); i++; next();
+        };
         if (it.kind === 'decode') decodeRound(box, it.chunks, record, true);
         else if (it.kind === 'spell') spellRound(box, it.chunks, record, true);
         else if (it.kind === 'build' || it.kind === 'chop') {
@@ -998,6 +1015,7 @@
         else if (it.kind === 'letterRead') choiceRound(box, it.chunks[0], shuffle([it.chunks[0], ...pick(stop.letters.filter(l => l !== it.chunks[0]), 2)]), record, true);
         else letterHearCheck(box, it.chunks[0], record);
       };
+      liveCheck(false);
       next();
     }
   };
@@ -1035,7 +1053,7 @@
     const check = button('p-btn p-check', 'Check ✅', async () => {
       if (filled.includes(null)) { plain(fb, 'Fill every box first.'); return; }
       const wrongAt = filled.findIndex((f, i) => f.c !== chunks[i]);
-      if (graded) { check.disabled = true; return finish(wrongAt < 0); }
+      if (graded) { check.disabled = true; return finish(wrongAt < 0, join(filled.map(f => f.c))); }
       if (wrongAt < 0) { check.disabled = true; slots.classList.add('blended'); plain(fb, `✅ You built ${join(chunks)}!`); await lightWhile(slotEls, () => sayWord(chunks)); return finish(); }
       slotEls[wrongAt].classList.add('wrong-slot');
       setTimeout(() => slotEls[wrongAt].classList.remove('wrong-slot'), 1500);
@@ -1074,7 +1092,7 @@
       const picked = each.picked();
       if (!picked) { plain(fb, 'Tap a speaker first.'); return; }
       const ok = join(picked.choice) === join(chunks);
-      if (graded) { check.dataset.answered = '1'; check.disabled = true; return finish(ok); }
+      if (graded) { check.dataset.answered = '1'; check.disabled = true; return finish(ok, join(picked.choice)); }
       if (ok) { check.dataset.answered = '1'; check.disabled = true; plain(fb, '✅ Yes! That one says the word.'); return finish(); }
       const mark = patternIndex(chunks);
       picked.classList.add('wrong');
@@ -1097,7 +1115,7 @@
       const b = button('p-option', join(o), async () => {
         if (opts.dataset.done) return;
         const ok = join(o) === join(chunks);
-        if (graded) { opts.dataset.done = '1'; return finish(ok); }
+        if (graded) { opts.dataset.done = '1'; return finish(ok, join(o)); }
         if (ok) { opts.dataset.done = '1'; b.classList.add('right'); plain(fb, '✅ Yes! That is how it is spelled.'); return finish(); }
         b.classList.add('wrong'); b.disabled = true;
         const mark = patternIndex(chunks);
@@ -1138,7 +1156,7 @@
     box.append(hear, row);
     const check = button('p-btn p-check', 'Check ✅', async () => {
       const ok = same(answer), okAlt = !ok && same(altCuts);
-      if (graded) { check.disabled = true; return finish(ok || okAlt); }
+      if (graded) { check.disabled = true; return finish(ok || okAlt, [...word].map((ch, i) => (cuts.has(i) ? '·' : '') + ch).join('')); }
       check.disabled = true;
       gaps.forEach(g => { g.disabled = true; });
       if (okAlt) {                                         // their chop stays; its parts may have no recordings, so the word
@@ -1178,7 +1196,7 @@
     const check = button('p-btn p-check', 'This one ✅', () => {
       const picked = each.picked();
       if (!picked) { plain(fb, 'Tap a speaker first.'); return; }
-      if (graded) { check.dataset.answered = '1'; check.disabled = true; return finish(picked.choice === letter); }
+      if (graded) { check.dataset.answered = '1'; check.disabled = true; return finish(picked.choice === letter, picked.choice); }
       if (picked.choice === letter) { check.dataset.answered = '1'; check.disabled = true; plain(fb, `✅ Yes! That is the sound of ${letter}.`); return finish(); }
       picked.classList.add('wrong');
       each.reset();
@@ -1197,7 +1215,7 @@
     const opts = el('div', 'p-options');
     hear.locks(opts);
     shuffle([letter, ...pick(stop.letters.filter(l => l !== letter), 2)]).forEach(l => {
-      opts.append(button('p-option big', l, () => { if (!opts.dataset.done) { opts.dataset.done = '1'; finish(l === letter); } }));
+      opts.append(button('p-option big', l, () => { if (!opts.dataset.done) { opts.dataset.done = '1'; finish(l === letter, l); } }));
     });
     box.append(opts);
   }

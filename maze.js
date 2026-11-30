@@ -73,6 +73,31 @@
     const doneCount = () => boxes.filter(b => (graded ? b.pick != null : b.settled)).length;
     const showCount = () => { count.textContent = `${doneCount()} of ${total} boxes`; };
 
+    // 📍 Right Now (Marcos 11/30): a row for Mr. O's dashboard at the start and at every pick — a box per answered box
+    // (the Check: its pick now, which can still change; Practice: the first try), a miss with its sentence
+    const sentenceOf = {};   // box n → its sentence, "___" for the box, the right word in any other box
+    sentences.forEach(toks => toks.forEach(t => {
+      if (t.word) return;
+      sentenceOf[t.n] = toks.map(x => x.word || `${x.before || ''}${x.n === t.n ? '___' : x.box[0]}${x.after || ''}`).join(' ');
+    }));
+    const liveWhat = `${skill.name} · Level ${level} · ${graded ? 'Check' : 'Practice'}`;
+    function toLive(end, what) {
+      if (!(window.QPSLogin && QPSLogin.live)) return;
+      const lastAnswered = boxes.reduce((m, b) => (b.pick != null ? Math.max(m, b.n) : m), -1);
+      const answers = [], missedLive = [];
+      [...boxes].sort((a, b) => a.n - b.n).forEach(b => {
+        const skipped = graded && end && b.pick == null && b.n < lastAnswered;   // counts as wrong, like the score
+        const pick = graded ? (skipped ? 'skipped' : b.pick) : b.first || null;
+        const ok = graded ? b.pick === b.right : b.firstRight;
+        if (graded ? b.pick == null && !skipped : b.firstRight == null) return;
+        const id = `Box ${b.n + 1}`;
+        answers.push({ id, ok, a: b.right });
+        if (!ok && QPSLogin.liveMiss) missedLive.push(QPSLogin.liveMiss(id, sentenceOf[b.n] || id, pick, b.right));
+      });
+      // at the end, "of" counts the boxes answered (and skipped), not every box in the story: "✅ Finished · 15 of 17"
+      QPSLogin.live({ what: what || liveWhat, total: end ? answers.length : total, answers, missed: missedLive, ...(end ? { end: true } : { say: `${doneCount()} of ${total} boxes` }) });
+    }
+
     // the story
     const card = k.el('div', 'c-card m-card');
     card.append(k.el('div', 'c-tag c-tag-read', '📖 Read silently'));
@@ -124,6 +149,7 @@
         [...b.opts.children].forEach(c => c.classList.toggle('picked', c === o));
         b.el.classList.add('answered');
         showCount();
+        toLive();
         return;
       }
       b.tries++;
@@ -143,6 +169,7 @@
         missed.push(`[${item.id}] box ${b.n + 1}: ${b.right} (picked: ${b.first}, then ${w})`);
       }
       showCount();
+      toLive();
       if (boxes.every(x => x.settled)) doneBtn.disabled = false;
     }
     // Practice: the box becomes its right word (green = they got it, blue = it was shown)
@@ -163,6 +190,7 @@
     foot.append(doneBtn);
     area.append(foot);
     showCount();
+    toLive();
 
     // The Check waits for "Start", then the 3 minutes run (the story is hidden until then)
     if (graded) {
@@ -217,6 +245,7 @@
       const moved = sk.moved;
       k.putSkill(name, skill.id, sk);
       k.backupLevels(name);
+      toLive(true, graded ? `${liveWhat} · ${showPts(score)} points (goal ${showPts(goal)})` : '');
       if (window.QPSLogin) QPSLogin.send({
         game: 'qps-c-' + skill.id,
         sessionId: `qps-c-${skill.id}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
