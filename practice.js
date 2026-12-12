@@ -1260,8 +1260,8 @@
         : `${got} You need ${PASS}% to pass. Not this time. Practice ${what} again, then take the Check again. Passes so far: ${passes} of ${PASSES_NEEDED}.`)
       : moved ? `${got} You passed again! That is 2 of 2 passes. You move on to stop ${moved.num}, ${moved.name}! Mr. O will check stop ${stop.num} with you soon.`
       : finishedAll ? `${got} You passed again! That is 2 of 2 passes. You passed every QPS stop! Next you work on reading for meaning. Mr. O will check stop ${stop.num} with you soon.`
-      : passed && passes >= PASSES_NEEDED ? `${got} You passed! That is 2 of 2 passes. You are ready for Mr. O's check!`
-      : passed ? `${got} You passed! That is 1 of 2 passes. Do the whole stop one more time and pass the Check again ${movesOn ? 'to move on to the next stop' : 'to be ready for Mr. O\'s check'}.`
+      : passed && passes >= PASSES_NEEDED ? `${got} You passed! That is 2 of 2 passes.${window.SHARE_MODE ? '' : ' You are ready for Mr. O\'s check!'}`
+      : passed ? `${got} You passed! That is 1 of 2 passes. Do the whole stop one more time and pass the Check again${window.SHARE_MODE ? '' : movesOn ? ' to move on to the next stop' : ' to be ready for Mr. O\'s check'}.`
       : passes >= PASSES_NEEDED ? `${got} You need ${PASS}% to pass. You still have your 2 of 2 passes.`
       : `${got} You need ${PASS}% to pass. Not this time. Practice the stop again, then take the Check again. Passes so far: ${passes} of ${PASSES_NEEDED}.`;
     const meter = el('div', 'p-pass-meter');

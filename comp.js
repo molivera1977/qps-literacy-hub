@@ -237,7 +237,7 @@
   }
   function header(area, title) {
     const top = el('div', 'practice-top');
-    top.append(btn('home-btn', '⬅️ My plan', backToPlan, 'Back to my plan'), el('h1', 'practice-title', title));
+    top.append(btn('home-btn', window.SHARE_MODE ? '⬅️ Back to the menu' : '⬅️ My plan', backToPlan, window.SHARE_MODE ? 'Back to the menu' : 'Back to my plan'), el('h1', 'practice-title', title));
     area.append(top);
   }
   // The reading level in words only (Marcos 10/21: kids saw "Level 4 ●●●●" — every dot filled — and thought
@@ -285,7 +285,7 @@
     });
     area.append(steps);
     const say = now === 'learn' ? `First, learn how ${skill.name} works. Tap Learn.`
-      : now === 'done' ? `You finished ${skill.name}! Mr. O will check you soon. You can keep practicing.`
+      : now === 'done' ? `You finished ${skill.name}!${window.SHARE_MODE ? '' : ' Mr. O will check you soon.'} You can keep practicing.`
       : now === 'practice' ? (sk.passes ? `Pass 2. Practice ${pWhat} again at Level ${sk.level}. Then take the Check again.`
                                         : `Practice ${pWhat} at Level ${sk.level}. Then take the Check.`)
       : maze ? `You finished the practice. Now take the Check: ${window.Maze.checkSay(sk.level, skill)}`
@@ -522,7 +522,7 @@
       const msg = !graded ? (wasFinished ? `${got} right on the first try. Nice review!` : `You finished the practice! You got ${pct}% right on the first try. Now take the Check.`)
         : wasFinished ? `${got} Nice review! You already finished ${skill.name}.`
         : moved === 'up' ? `${got} You passed again! That is 2 of 2 passes. You move up to Level ${sk.level}!`
-        : moved === 'finished' ? `${got} You passed again! That is 2 of 2 passes. You finished ${skill.name}! Mr. O will check you soon.`
+        : moved === 'finished' ? `${got} You passed again! That is 2 of 2 passes. You finished ${skill.name}!${window.SHARE_MODE ? '' : ' Mr. O will check you soon.'}`
         : moved === 'pass' ? `${got} You passed! That is 1 of 2 passes. Practice ${PRACTICE_N} passages again and pass the Check again ${before < MAX_LEVEL ? `to move up to Level ${before + 1}` : `to finish ${skill.name}`}.`
         : `${got} You need 80% to pass. Not this time. Practice again, then take the Check again.`;
       box.append(block('p', 'p-well' + (graded && !moved && !wasFinished ? ' not-yet' : ''), msg, { label: 'Hear how you did' }));
