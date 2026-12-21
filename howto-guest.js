@@ -16,7 +16,7 @@
   if (!window.SHARE_MODE || new URLSearchParams(location.search).has('teach')) return;
   const me = document.currentScript.dataset;
   const V = me.v || '1';
-  let seen = false, furthest = 0, back = null;
+  let seen = false, furthest = 0, back = null, watch = null;
 
   const css = document.createElement('style');
   css.textContent = `
@@ -69,8 +69,27 @@
     // the page opened by itself (QPS): the browser plays no sound before a tap, so a big ▶ Play is there to tap
     if (p && p.catch) p.catch(() => { if (modal.hidden || !video.paused) return; play.hidden = false; play.focus({ preventScroll: true }); });
     (seen ? ready : video).focus({ preventScroll: true });
+    if (!seen) watchIt();
+  }
+  // A video that cannot load never ends, so it must not hold a guest here (Marcos 12/21: "Yes, fix all 15"): nothing the
+  // browser can play for 3 s, or nothing arriving for 20 s, and the button opens anyway. A paused video still waits.
+  function watchIt() {
+    let dead = 0, stuck = 0;
+    clearInterval(watch);
+    watch = setInterval(() => {
+      dead  = video.error || video.networkState === 3 ? dead + 1 : 0;
+      stuck = !video.paused && video.readyState < 3 ? stuck + 1 : 0;
+      if (dead < 3 && stuck < 20) return;
+      clearInterval(watch);
+      play.hidden = true;
+      wait.textContent = 'The video is not working right now. You can start without it.';
+      ready.textContent = "✅ I'm Ready — Let's Begin!";
+      ready.disabled = false;
+      ready.focus({ preventScroll: true });
+    }, 1000);
   }
   function close() {
+    clearInterval(watch);
     video.pause();
     play.hidden = true;
     modal.hidden = true;
@@ -83,6 +102,7 @@
   video.addEventListener('ended', () => {
     if (seen) return;
     seen = true;
+    clearInterval(watch);
     wait.hidden = true;
     ready.disabled = false;
     ready.textContent = "✅ I'm Ready — Let's Begin!";
